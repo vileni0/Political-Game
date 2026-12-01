@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Netaji Brawl: Arcade Fighter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f172a;
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+        }
+        .arcade-font {
+            font-family: 'Press Start 2P', monospace;
+        }
+        #game-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 1100px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: #1e293b;
+            border-bottom: 4px solid #334155;
+        }
+        /* Arcade HUD */
+        .hud-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 16px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .health-bar-wrapper {
+            background: #1e293b;
+            border: 3px solid #f8fafc;
+            border-radius: 6px;
+            height: 24px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+            position: relative;
+        }
+        .health-fill {
+            height: 100%;
+            transition: width 0.15s ease-out;
+        }
+        .p1-health {
+            background: linear-gradient(90deg, #ea580c, #facc15);
+            float: right;
+        }
+        .p2-health {
+            background: linear-gradient(90deg, #a855f7, #ef4444);
+            float: left;
+        }
+        .energy-bar-wrapper {
+            background: #0f172a;
+            border: 2px solid #94a3b8;
+            border-radius: 4px;
+            height: 10px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+        .energy-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #06b6d4, #3b82f6);
+            transition: width 0.1s linear;
+        }
+        .timer-box {
+            background: #0f172a;
+            border: 3px solid #facc15;
+            border-radius: 8px;
+            padding: 6px 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+            text-align: center;
+            min-width: 72px;
+        }
+        /* Splash Overlay */
+        #splash-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .splash-text {
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(1.8rem, 5vw, 3.8rem);
+            color: #facc15;
+            text-shadow: 4px 4px 0px #dc2626, -2px -2px 0px #000;
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.3); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        /* Controls Deck */
+        #controls-deck {
+            background: #090d16;
+            border-top: 2px solid #1e293b;
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 1100px;
+            margin: 0 auto;
+            z-index: 30;
+        }
+        .ctrl-btn {
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            border: 2px solid #64748b;
+            border-bottom-width: 4px;
+            border-radius: 12px;
+            color: #f8fafc;
+            font-weight: 800;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.05s, background 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        }
+        .ctrl-btn:active, .ctrl-btn.active {
+            transform: translateY(2px);
+            border-bottom-width: 2px;
+            background: #475569;
+        }
+        .btn-punch { border-color: #38bdf8; background: linear-gradient(180deg, #0284c7, #0369a1); }
+        .btn-kick { border-color: #fb923c; background: linear-gradient(180deg, #ea580c, #c2410c); }
+        .btn-special { border-color: #facc15; background: linear-gradient(180deg, #ca8a04, #a16207); }
+        .btn-block { border-color: #a855f7; background: linear-gradient(180deg, #7e22ce, #6b21a8); }
+
+        .modal-backdrop {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 40;
+            padding: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Top Arcade HUD -->
+        <div class="hud-layer">
+            <div class="flex items-center justify-between gap-2 sm:gap-4 max-w-5xl mx-auto">
+                <!-- Player 1 HUD -->
+                <div class="flex-1">
+                    <div class="flex justify-between items-end mb-1">
+                        <span class="arcade-font text-[10px] sm:text-xs text-amber-400 tracking-wider">NETAJI</span>
+                        <span id="p1-rounds" class="text-xs text-amber-300 font-bold">● ○</span>
+                    </div>
+                    <div class="health-bar-wrapper">
+                        <div id="p1-health-bar" class="health-fill p1-health" style="width: 100%;"></div>
+                    </div>
+                    <div class="energy-bar-wrapper">
+                        <div id="p1-energy-bar" class="energy-fill float-right" style="width: 100%;"></div>
+                    </div>
+                </div>
+
+                <!-- Round Timer -->
+                <div class="timer-box">
+                    <div class="text-[9px] text-slate-400 arcade-font mb-1">TIME</div>
+                    <div id="round-timer" class="arcade-font text-lg sm:text-2xl text-white">60</div>
+                </div>
+
+                <!-- Player 2 HUD -->
+                <div class="flex-1">
+                    <div class="flex justify-between items-end mb-1">
+                        <span id="p2-rounds" class="text-xs text-purple-300 font-bold">○ ●</span>
+                        <span class="arcade-font text-[10px] sm:text-xs text-purple-400 tracking-wider">SHADOW BOSS</span>
+                    </div>
+                    <div class="health-bar-wrapper">
+                        <div id="p2-health-bar" class="health-fill p2-health" style="width: 100%;"></div>
+                    </div>
+                    <div class="energy-bar-wrapper">
+                        <div id="p2-energy-bar" class="energy-fill float-left" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Splash Text Container -->
+        <div id="splash-overlay"></div>
+
+        <!-- Start / Game Over Modal -->
+        <div id="menu-modal" class="modal-backdrop">
+            <div class="bg-slate-900 border-4 border-amber-400 rounded-2xl p-6 sm:p-8 max-w-md w-full shadow-2xl">
+                <div class="inline-block bg-amber-500/20 text-amber-300 text-xs font-bold px-3 py-1 rounded-full mb-3 border border-amber-400/40">
+                    SATIRICAL ARCADE EDITION
+                </div>
+                <h1 id="modal-title" class="arcade-font text-2xl sm:text-3xl text-amber-400 mb-3 leading-snug">
+                    NETAJI BRAWL
+                </h1>
+                <p id="modal-subtitle" class="text-slate-300 text-sm mb-6 leading-relaxed">
+                    Step into the grand arena! Master the <span class="text-amber-300 font-semibold">Chai Splash</span> and <span class="text-cyan-300 font-semibold">Lotus Wave</span> against the Rival Shadow Boss.
+                </p>
+
+                <div class="bg-slate-800/80 rounded-xl p-3 mb-6 text-left text-xs text-slate-300 space-y-1.5 border border-slate-700">
+                    <div class="font-bold text-white mb-1">CONTROLS (Keyboard or Touch):</div>
+                    <div><span class="text-amber-400 font-mono">A / D</span> or <span class="text-amber-400 font-mono">◀ / ▶</span> : Move Left / Right</div>
+                    <div><span class="text-amber-400 font-mono">W</span> or <span class="text-amber-400 font-mono">▲</span> : Jump &nbsp;|&nbsp; <span class="text-purple-400 font-mono">S / ▼</span> : Block</div>
+                    <div><span class="text-sky-400 font-mono">J / Z</span> : Punch &nbsp;|&nbsp; <span class="text-orange-400 font-mono">K / X</span> : Kick</div>
+                    <div><span class="text-yellow-400 font-mono">L / C</span> : Special (Chai Splash / Lotus Wave)</div>
+                </div>
+
+                <button id="start-btn" class="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 arcade-font text-sm sm:text-base rounded-xl shadow-lg transform transition active:scale-95 cursor-pointer">
+                    INSERT COIN / FIGHT!
+                </button>
+            </div>
+        </div>
+
+        <!-- Main 2D Arena Canvas -->
+        <canvas id="arena-canvas"></canvas>
+    </div>
+
+    <!-- Bottom Touch & Click Arcade Controller -->
+    <div id="controls-deck">
+        <!-- D-Pad / Movement -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <button id="btn-left" class="ctrl-btn w-12 h-12 sm:w-14 sm:h-14" aria-label="Move Left">
+                <span class="text-lg">◀</span>
+                <span class="text-[9px] text-slate-400">LEFT</span>
+            </button>
+            <div class="flex flex-col gap-1.5">
+                <button id="btn-up" class="ctrl-btn w-12 h-10 sm:w-14 sm:h-11" aria-label="Jump">
+                    <span class="text-sm">▲</span>
+                    <span class="text-[8px] text-slate-400">JUMP</span>
+                </button>
+                <button id="btn-block" class="ctrl-btn btn-block w-12 h-10 sm:w-14 sm:h-11" aria-label="Block">
+                    <span class="text-xs">🛡️</span>
+                    <span class="text-[8px] text-purple-200">BLOCK</span>
+                </button>
+            </div>
+            <button id="btn-right" class="ctrl-btn w-12 h-12 sm:w-14 sm:h-14" aria-label="Move Right">
+                <span class="text-lg">▶</span>
+                <span class="text-[9px] text-slate-400">RIGHT</span>
+            </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <button id="btn-punch" class="ctrl-btn btn-punch w-14 h-14 sm:w-16 sm:h-16" aria-label="Punch">
+                <span class="text-lg">👊</span>
+                <span class="text-[9px] font-bold">PUNCH</span>
+            </button>
+            <button id="btn-kick" class="ctrl-btn btn-kick w-14 h-14 sm:w-16 sm:h-16" aria-label="Kick">
+                <span class="text-lg">🦶</span>
+                <span class="text-[9px] font-bold">KICK</span>
+            </button>
+            <button id="btn-special" class="ctrl-btn btn-special w-16 h-14 sm:w-20 sm:h-16" aria-label="Special Move">
+                <span class="text-lg">☕🪷</span>
+                <span class="text-[9px] font-bold">SPECIAL</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Netaji Brawl - 2D Retro Arcade Fighter
+         * Complete self-contained canvas engine with synthesized Web Audio SFX,
+         * caricature rendering, hitboxes, projectiles, and AI opponent.
+         */
+
+        const canvas = document.getElementById('arena-canvas');
+        const ctx = canvas.getContext('2d');
+        const splashOverlay = document.getElementById('splash-overlay');
+        const menuModal = document.getElementById('menu-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalSubtitle = document.getElementById('modal-subtitle');
+        const startBtn = document.getElementById('start-btn');
+
+        const p1HealthBar = document.getElementById('p1-health-bar');
+        const p2HealthBar = document.getElementById('p2-health-bar');
+        const p1EnergyBar = document.getElementById('p1-energy-bar');
+        const p2EnergyBar = document.getElementById('p2-energy-bar');
+        const roundTimerEl = document.getElementById('round-timer');
+        const p1RoundsEl = document.getElementById('p1-rounds');
+        const p2RoundsEl = document.getElementById('p2-rounds');
+
+        // Synthesized Arcade Sound Effects (Zero external dependencies)
+        const AudioSys = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            },
+            playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            },
+            punch() { this.playTone(180, 'square', 0.1, 0.2, 70); },
+            kick() { this.playTone(130, 'sawtooth', 0.15, 0.25, 45); },
+            block() { this.playTone(420, 'triangle', 0.08, 0.15, 300); },
+            special() { this.playTone(320, 'sine', 0.35, 0.25, 880); },
+            ko() { this.playTone(160, 'sawtooth', 0.65, 0.3, 35); },
+            announce() { this.playTone(523.25, 'square', 0.25, 0.15, 659.25); }
+        };
+
+        // Responsive Canvas Dimensions
+        let width = 800;
+        let height = 450;
+        let groundY = 380;
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            width = canvas.width;
+            height = canvas.height;
+            groundY = height - 48;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Game State
+        const GAME = {
+            state: 'MENU', // MENU, INTRO, FIGHTING, ROUND_OVER, MATCH_OVER
+            timer: 60,
+            timerAccum: 0,
+            round: 1,
+            p1Wins: 0,
+            p2Wins: 0,
+            shake: 0,
+            particles: [],
+            projectiles: [],
+            floatingTexts: []
+        };
+
+        // Input Tracking
+        const keys = {
+            left: false,
+            right: false,
+            up: false,
+            block: false
+        };
+
+        // Particle & Floating Text Helpers
+        function spawnParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                GAME.particles.push({
+                    x,
+                    y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.8) * 9,
+                    size: Math.random() * 6 + 3,
+                    color,
+                    life: 1.0
+                });
+            }
+        }
+
+        function spawnFloatingText(text, x, y, color = '#facc15') {
+            GAME.floatingTexts.push({
+                text,
+                x,
+                y,
+                vy: -1.8,
+                color,
+                life: 1.0
+            });
+        }
+
+        function showSplash(text, duration = 1400) {
+            splashOverlay.innerHTML = `<div class="splash-text">${text}</div>`;
+            if (duration > 0) {
+                setTimeout(() => {
+                    if (splashOverlay.innerText.includes(text)) {
+                        splashOverlay.innerHTML = '';
+                    }
+                }, duration);
+            }
+        }
+
+        // Fighter Class
+        class Fighter {
+            constructor(config) {
+                this.name = config.name;
+                this.isPlayer = config.isPlayer;
+                this.x = config.x;
+                this.y = groundY;
+                this.vx = 0;
+                this.vy = 0;
+                this.width = 56;
+                this.height = 122;
+                this.facing = config.facing; // 1 = right, -1 = left
+                this.hp = 100;
+                this.maxHp = 100;
+                this.energy = 100;
+                this.state = 'IDLE'; // IDLE, WALK, JUMP, PUNCH, KICK, SPECIAL, BLOCK, HURT, KO
+                this.stateTimer = 0;
+                this.hasHitThisSwing = false;
+                this.specialToggle = false;
+                this.animFrame = 0;
+            }
+
+            reset(x, facing) {
+                this.x = x;
+                this.y = groundY;
+                this.vx = 0;
+                this.vy = 0;
+                this.facing = facing;
+                this.hp = 100;
+                this.energy = 100;
+                this.state = 'IDLE';
+                this.stateTimer = 0;
+                this.hasHitThisSwing = false;
+            }
+
+            attack(type) {
+                if (GAME.state !== 'FIGHTING') return;
+                if (['PUNCH', 'KICK', 'SPECIAL', 'HURT', 'KO'].includes(this.state)) return;
+
+                if (type === 'SPECIAL') {
+                    if (this.energy < 35) {
+                        spawnFloatingText('LOW ENERGY!', this.x, this.y - 130, '#94a3b8');
+                        return;
+                    }
+                    this.energy -= 35;
+                    this.state = 'SPECIAL';
+                    this.stateTimer = 26;
+                    this.hasHitThisSwing = false;
+                    AudioSys.special();
+
+                    // Alternate between Chai Splash and Lotus Wave for Netaji
+                    this.specialToggle = !this.specialToggle;
+                    const projType = this.isPlayer
+                        ? (this.specialToggle ? 'CHAI' : 'LOTUS')
+                        : 'SHADOW_ORB';
+
+                    const label = projType === 'CHAI'
+                        ? 'CHAI SPLASH!'
+                        : projType === 'LOTUS'
+                            ? 'LOTUS WAVE!'
+                            : 'SHADOW BLAST!';
+
+                    spawnFloatingText(label, this.x, this.y - 140, projType === 'CHAI' ? '#fb923c' : '#38bdf8');
+
+                    GAME.projectiles.push({
+                        owner: this,
+   
